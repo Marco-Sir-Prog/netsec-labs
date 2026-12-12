@@ -1,30 +1,33 @@
-# Lab 3 – Es. 2 · Leggere la password riusando un keystream (KRACK)
+# Lab 3 – Ex. 2 · Reading the password by reusing a keystream (KRACK)
 
-Qui la passphrase è lunga e casuale: non si cracca. L'attacco non prende di mira la
-cifratura ma la macchina a stati dell'handshake, ed è il KRACK descritto da Vanhoef nel
-2017. L'obiettivo è leggere la password di login di un dipendente, che costituisce la flag.
+Here the passphrase is long and random: it cannot be cracked. The attack does not
+target the encryption but the state machine of the handshake, and it is the KRACK
+described by Vanhoef in 2017. The objective is to read the login password of an
+employee, which is the flag.
 
-CCMP è AES in counter mode: il suo keystream dipende dalla chiave temporale (TK),
-dall'indirizzo del trasmettitore e da un *packet number* a 48 bit che parte da 1 quando la
-chiave viene installata e non deve mai ripetersi. Il messaggio 3 dell'handshake installa
-la chiave; se l'access point non riceve il messaggio 4, lo ritrasmette, e un client
-vulnerabile reinstalla la stessa chiave riazzerando il packet number. Da quel momento il
-client cifra frame nuovi con keystream che ha già usato.
+CCMP is AES in counter mode: its keystream depends on the temporal key (TK), the
+transmitter's address and a 48-bit *packet number* that starts from 1 when the
+key is installed and must never repeat. Message 3 of the handshake installs the
+key; if the access point does not receive message 4, it retransmits it, and a
+vulnerable client reinstalls the same key, resetting the packet number. From that
+moment the client encrypts new frames with keystreams it has already used.
 
-Il riuso del keystream è fatale, perché per due testi cifrati con lo stesso keystream vale
-`C1 ⊕ C2 = P1 ⊕ P2`: conoscere un chiaro svela l'altro. E un chiaro lo conosciamo: poco
-prima dell'attacco la vittima aveva caricato il modulo spese pubblico (`expense-form.txt`).
-Facendo lo XOR dei due frame cifrati che riusano lo stesso packet number con quel modulo
-noto si ricostruisce l'altro frame — la richiesta di login — e con esso la password. La
-lezione è che il difetto sta nel protocollo, non in CCMP, e si chiude con la patch lato
-client, che rifiuta di reinstallare una chiave già in uso.
+Keystream reuse is fatal, because for two texts encrypted with the same keystream
+`C1 ⊕ C2 = P1 ⊕ P2` holds: knowing one plaintext reveals the other. And one
+plaintext we do know: shortly before the attack the victim had uploaded the
+public expense form (`expense-form.txt`). XORing the two encrypted frames that
+reuse the same packet number with that known form reconstructs the other frame —
+the login request — and with it the password. The lesson is that the flaw is in
+the protocol, not in CCMP, and it is closed by the client-side patch, which
+refuses to reinstall a key already in use.
 
-Dei due frame che riusano il packet number, i corpi cifrati vanno esportati da Wireshark
-(campo `data.data`) e lo XOR si fa in Python; `krack_xor.py`, in questa cartella, tiene
-conto del fatto che i primi 48 byte sono header e che gli ultimi 8 sono il MIC.
+Of the two frames that reuse the packet number, the encrypted bodies must be
+exported from Wireshark (the `data.data` field) and the XOR is done in Python;
+`krack_xor.py`, in this folder, accounts for the fact that the first 48 bytes are
+headers and that the last 8 are the MIC.
 
-**Come trovare la coppia.** Si cerca il messaggio 3 ritrasmesso (stesso
-`wlan_rsna_eapol.keydes.replay_counter`) e, per lo stesso `wlan.ta`, due frame dati
-protetti con lo stesso `wlan.ccmp.extiv` (il packet number).
+**How to find the pair.** Look for the retransmitted message 3 (same
+`wlan_rsna_eapol.keydes.replay_counter`) and, for the same `wlan.ta`, two
+protected data frames with the same `wlan.ccmp.extiv` (the packet number).
 
-**Flag:** `netsec{ea5b7700e9fe31f78d52e11d46f88a21}` (utente `g.bianchi`)
+**Flag:** `netsec{ea5b7700e9fe31f78d52e11d46f88a21}` (user `g.bianchi`)

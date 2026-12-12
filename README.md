@@ -1,22 +1,22 @@
-# Network Security – Laboratori
+# Network Security – Labs
 
-Codice e procedure dei laboratori del corso di Network Security.
-Autore: **Marco Caboni — 71/11/00022**
+Code and procedures for the labs of the Network Security course.
+Author: **Marco Caboni — 71/11/00022**
 
-Ogni cartella contiene il codice e/o una spiegazione discorsiva del metodo
-(obiettivo, tecnica, procedimento e risultato) di un laboratorio, con i filtri e i
-comandi effettivamente usati in coda per la riproducibilità.
+Each folder contains the code and/or a prose explanation of the method
+(objective, technique, procedure and result) of a lab, with the filters and
+commands actually used at the end for reproducibility.
 
-## Indice
+## Index
 
-| Lab | Contenuto | Cartella |
-|-----|-----------|----------|
-| 1 | Server TCP, HTTP, HTTPS/mTLS, HTTP/3 (QUIC), Onion | [`lab1-server/`](lab1-server/) |
-| 2 | Fingerprinting dietro NAT: TCP timestamp (es1), JA4 (es2) | [`lab2-fingerprinting/`](lab2-fingerprinting/) |
-| 3 | WPA2: crack PSK + decifratura (es1), KRACK/nonce reuse (es2) | [`lab3-wpa2/`](lab3-wpa2/) |
-| 4 | BLE: ricostruzione GATT log (es1), smart lock (es2) | [`lab4-ble/`](lab4-ble/) |
+| Lab | Content | Folder |
+|-----|---------|--------|
+| 1 | TCP, HTTP, HTTPS/mTLS, HTTP/3 (QUIC), Onion servers | [`lab1-server/`](lab1-server/) |
+| 2 | Fingerprinting behind NAT: TCP timestamp (es1), JA4 (es2) | [`lab2-fingerprinting/`](lab2-fingerprinting/) |
+| 3 | WPA2: PSK crack + decryption (es1), KRACK/nonce reuse (es2) | [`lab3-wpa2/`](lab3-wpa2/) |
+| 4 | BLE: GATT log reconstruction (es1), smart lock (es2) | [`lab4-ble/`](lab4-ble/) |
 
-## Flag (testo semplice)
+## Flags (plain text)
 
 | Lab | Flag |
 |-----|------|
@@ -32,23 +32,25 @@ comandi effettivamente usati in coda per la riproducibilità.
 | 4 – es1 | `netsec{bdeacc33c4e54e88aae85612a3edf6b5}` |
 | 4 – es2 | `netsec{cr32_1s_n0t_4_m4c_d3539f81}` |
 
-Nel Lab 1 la flag di ogni server è rilasciata dal checker del corso, che si collega
-all'indirizzo VPN e ne verifica il comportamento.
+In Lab 1 the flag of each server is released by the course checker, which
+connects to the VPN address and verifies its behavior.
 
-> Le flag dei Lab 2–4 dipendono dalla cattura assegnata a ciascuno studente: i valori
-> qui sono quelli delle mie catture.
+> The flags of Labs 2–4 depend on the capture assigned to each student: the
+> values here are those of my captures.
 
-## Requisiti
-- **Python 3**. I server del Lab 1 usano la sola libreria standard, con due eccezioni:
-  `Genera_certificato.py` usa `cryptography` e `HTTP3lab.py` usa `aioquic`.
-- `ricostruisci_log.py` e `ricava_chiave.py` (Lab 4) usano **scapy**
-  (`py -m pip install scapy`); gli altri script non hanno dipendenze.
-- **Tor** per il servizio onion del Lab 1.
-- **Wireshark 4.2+** (per il filtro `double()` del Lab 2-es1 serve la 4.6) e **hashcat**
-  per il Lab 3-es1.
+## Requirements
+- **Python 3**. The Lab 1 servers use the standard library alone, with two
+  exceptions: `Genera_certificato.py` uses `cryptography` and `HTTP3lab.py`
+  uses `aioquic`.
+- `ricostruisci_log.py` and `ricava_chiave.py` (Lab 4) use **scapy**
+  (`py -m pip install scapy`); the other scripts have no dependencies.
+- **Tor** for the Lab 1 onion service.
+- **Wireshark 4.2+** (the `double()` filter of Lab 2-es1 needs 4.6) and
+  **hashcat** for Lab 3-es1.
 
-## Cosa NON è nel repo
-Per dimensione e sicurezza non sono inclusi: le catture `.pcap`, il report, i
-certificati e le **chiavi private** (`server.key`), il binario di hashcat. I certificati
-si rigenerano con `lab1-server/Genera_certificato.py`; gli altri file sono quelli
-assegnati con le consegne.
+## What is NOT in the repo
+For size and security reasons the following are not included: the `.pcap`
+captures, the report, the certificates and the **private keys** (`server.key`),
+the hashcat binary. The certificates are regenerated with
+`lab1-server/Genera_certificato.py`; the other files are the ones handed out
+with the assignments.

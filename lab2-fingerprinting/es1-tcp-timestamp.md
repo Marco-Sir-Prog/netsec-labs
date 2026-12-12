@@ -1,39 +1,41 @@
-# Lab 2 – Es. 1 · Distinguere i PC dietro NAT dai loro orologi
+# Lab 2 – Ex. 1 · Distinguishing the PCs behind a NAT from their clocks
 
-L'ufficio naviga attraverso un NAT, perciò dall'esterno ogni computer appare con lo
-stesso indirizzo, `198.51.100.7`: l'indirizzo sorgente non dice più nulla su chi abbia
-generato una connessione. Il problema è trovare, a partire dall'unico `POST
-/admin/login` presente nella cattura, tutte le altre connessioni fatte dallo stesso PC,
-e ricomporre dai loro header `X-Trace` un token di 48 cifre.
+The office browses through a NAT, so from the outside every computer appears with
+the same address, `198.51.100.7`: the source address no longer says anything
+about who generated a connection. The problem is to find, starting from the only
+`POST /admin/login` present in the capture, all the other connections made by the
+same PC, and to recompose a 48-digit token from their `X-Trace` headers.
 
-La tecnica, descritta da Kohno e colleghi, sfrutta un fatto fisico: ogni macchina ha un
-orologio leggermente diverso. L'opzione TCP *timestamp* trasporta un contatore (TSval)
-che cresce a una frequenza fissa, caratteristica dell'host.
-Se si riportano i TSval di un PC in funzione del tempo reale, essi cadono tutti su una
-retta; PC diversi, avendo frequenze e valori di partenza diversi, stanno su rette diverse.
-Riconoscere il PC dell'admin significa quindi riconoscere la sua retta.
+The technique, described by Kohno et al., exploits a physical fact: every machine
+has a slightly different clock. The TCP *timestamp* option carries a counter
+(TSval) that grows at a fixed frequency characteristic of the host.
+If a PC's TSvals are plotted against real time, they all fall on a straight line;
+different PCs, having different frequencies and starting values, lie on different
+lines. Recognizing the admin's PC therefore means recognizing its line.
 
-L'unico `POST /admin/login` fissa un punto su quella retta. Misurando la sua connessione
-si ricava la pendenza — circa 1000 tick al secondo — e persino una piccola imperfezione
-costante, uno scostamento di +33 ppm, che è lo *skew* dell'orologio su cui si basa
-l'intera idea di Kohno. A questo punto basta tenere le richieste il cui TSval resta
-vicino alla retta dell'anchor: restano le 22 connessioni dello stesso PC, e i loro
-header `X-Trace`, letti nell'ordine dell'indice *n*, ricompongono il token.
+The only `POST /admin/login` fixes a point on that line. By measuring its
+connection you obtain the slope — about 1000 ticks per second — and even a small
+constant imperfection, an offset of +33 ppm, which is the clock *skew* the whole
+of Kohno's idea rests on. At this point it is enough to keep the requests whose
+TSval stays close to the anchor's line: what remains are the 22 connections of
+the same PC, and their `X-Trace` headers, read in the order of the index *n*,
+recompose the token.
 
-La scelta della tolleranza è parte della lezione. Se è troppo stretta, lo skew fa uscire
-dalla retta le connessioni più lontane nel tempo e si perdono dei pezzi; se è troppo
-larga, si cattura anche un secondo PC, la cui retta dista appena ~318.000 tick e in un
-grafico sui miliardi sembra la stessa. Il valore giusto sta comodamente in mezzo.
+The choice of tolerance is part of the lesson. If it is too tight, the skew
+pushes the connections furthest in time off the line and you lose pieces; if it
+is too loose, you also catch a second PC, whose line is just ~318,000 ticks away
+and on a graph in the billions looks the same. The right value sits comfortably
+in between.
 
-**Filtri Wireshark usati.** Individuazione dell'anchor e selezione della sua retta:
+**Wireshark filters used.** Locating the anchor and selecting its line:
 
 ```
 http.request.method == "POST"
 http.request && abs(double(tcp.options.timestamp.tsval) - 1711358341 - 1000 * {double(frame.time_relative) - 447.288498}) < 1000
 ```
 
-(il secondo filtro richiede Wireshark 4.6; una variante basata su TSecr funziona anche
-sulla 4.2). L'header `X-Trace` si aggiunge come colonna con *Apply as Column*,
-impostando *Occurrence = 4*.
+(the second filter requires Wireshark 4.6; a TSecr-based variant works on 4.2 as
+well). The `X-Trace` header is added as a column with *Apply as Column*, setting
+*Occurrence = 4*.
 
 **Flag:** `netsec{42ae21685d4956dabf127397577d6edd243b3d8ed6ceca9a}`

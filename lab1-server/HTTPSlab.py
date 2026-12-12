@@ -1,23 +1,23 @@
 # =====================================================================
-#  HTTPSlab.py — un processo, due server HTTPS:
-#    porta 8443: TLS + login con cookie di sessione   (HandlerLogin)
-#    porta 8444: TLS con certificato client, mTLS     (HandlerMTLS)
+#  HTTPSlab.py — one process, two HTTPS servers:
+#    port 8443: TLS + login with a session cookie      (LoginHandler)
+#    port 8444: TLS with a client certificate, mTLS    (MTLSHandler)
 #
-#  Servono nella cartella server.crt e server.key (da
-#  Genera_certificato.py) e ca.crt (la CA del corso, dalla consegna).
-#  Avvio:  py HTTPSlab.py           Stop: Ctrl+C
+#  The folder must contain server.crt and server.key (from
+#  Genera_certificato.py) and ca.crt (the course CA, from the assignment).
+#  Start:  py HTTPSlab.py           Stop: Ctrl+C
 #
-#  HTTPS è lo stesso HTTP del server precedente dentro un canale TLS:
-#  gli handler non cambiano, cambia il socket su cui lavorano.
+#  HTTPS is the same HTTP as the previous server inside a TLS channel:
+#  the handlers do not change, the socket they work on does.
 #
-#  I due server mostrano due modi diversi di sapere chi è il client:
-#    - 8443: TLS autentica solo il SERVER. L'identità del client è
-#      stabilita a livello applicativo (password) e poi ricordata con un
-#      cookie di sessione.
-#    - 8444: TLS autentica ANCHE il client (mutual TLS). Il server chiede
-#      un certificato durante l'handshake e lo verifica contro la CA del
-#      corso: chi non ne ha uno valido viene rifiutato prima che esista
-#      una richiesta HTTP.
+#  The two servers show two different ways of knowing who the client is:
+#    - 8443: TLS authenticates only the SERVER. The client's identity is
+#      established at the application level (password) and then
+#      remembered with a session cookie.
+#    - 8444: TLS authenticates the client TOO (mutual TLS). The server
+#      asks for a certificate during the handshake and verifies it
+#      against the course CA: whoever does not have a valid one is
+#      rejected before an HTTP request even exists.
 # =====================================================================
 
 import json
@@ -29,165 +29,165 @@ from http.cookies import SimpleCookie
 
 PASSWORD = "netsec"
 
-# Sessioni attive: token -> nome utente. Lo stato resta sul server; al
-# client va solo il token, un riferimento opaco che non contiene nulla
-# di interpretabile o falsificabile.
-sessioni = {}
+# Active sessions: token -> user name. The state stays on the server;
+# the client gets only the token, an opaque reference that contains
+# nothing that can be interpreted or forged.
+sessions = {}
 lock = threading.Lock()
 
 
 # =====================================================================
-# PORTA 8443 — login con cookie di sessione
+# PORT 8443 — login with a session cookie
 # =====================================================================
-class HandlerLogin(BaseHTTPRequestHandler):
+class LoginHandler(BaseHTTPRequestHandler):
 
-    def send_json(self, status, oggetto, cookie=None):
-        corpo = json.dumps(oggetto).encode()
+    def send_json(self, status, obj, cookie=None):
+        body = json.dumps(obj).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(corpo)))
-        # Set-Cookie compare solo quando viene passato un cookie: le
-        # risposte di errore non ne impostano mai uno.
+        self.send_header("Content-Length", str(len(body)))
+        # Set-Cookie appears only when a cookie is passed: error
+        # responses never set one.
         if cookie is not None:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
-        self.wfile.write(corpo)
+        self.wfile.write(body)
 
     def read_body(self):
-        lunghezza = int(self.headers.get("Content-Length", 0))
-        return self.rfile.read(lunghezza)
+        length = int(self.headers.get("Content-Length", 0))
+        return self.rfile.read(length)
 
-    def utente_loggato(self):
-        # Il client rimanda il token nell'header Cookie a ogni richiesta.
-        # Restituisce l'utente associato, o None se il cookie manca o il
-        # token non corrisponde a nessuna sessione.
+    def logged_in_user(self):
+        # The client sends the token back in the Cookie header on every
+        # request. Returns the associated user, or None if the cookie is
+        # missing or the token does not match any session.
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         if "session" not in cookie:
             return None
         with lock:
-            return sessioni.get(cookie["session"].value)
+            return sessions.get(cookie["session"].value)
 
     def do_GET(self):
         if self.path == "/":
             self.send_json(200, {"status": "ok"})
 
-        # /me è la risorsa protetta: senza una sessione valida -> 401.
+        # /me is the protected resource: without a valid session -> 401.
         elif self.path == "/me":
-            utente = self.utente_loggato()
-            if utente is None:
-                self.send_json(401, {"error": "non autenticato"})
+            user = self.logged_in_user()
+            if user is None:
+                self.send_json(401, {"error": "not authenticated"})
             else:
-                self.send_json(200, {"user": utente})
+                self.send_json(200, {"user": user})
 
         else:
-            self.send_json(404, {"error": "non trovato"})
+            self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
-        corpo = self.read_body()
+        body = self.read_body()
 
         if self.path != "/login":
-            self.send_json(404, {"error": "non trovato"})
+            self.send_json(404, {"error": "not found"})
             return
 
         try:
-            dati = json.loads(corpo)
+            data = json.loads(body)
         except ValueError:
-            self.send_json(400, {"error": "JSON non valido"})
+            self.send_json(400, {"error": "invalid JSON"})
             return
-        if not isinstance(dati, dict) or not isinstance(dati.get("user"), str):
-            self.send_json(400, {"error": "serve user"})
-            return
-
-        # Credenziali errate: 401 e nessun cookie.
-        if dati.get("password") != PASSWORD:
-            self.send_json(401, {"error": "password errata"})
+        if not isinstance(data, dict) or not isinstance(data.get("user"), str):
+            self.send_json(400, {"error": "user is required"})
             return
 
-        # Il token è l'unica cosa che protegge la sessione, quindi deve
-        # essere imprevedibile: 128 bit da un generatore crittografico
-        # (secrets), non da random.
+        # Wrong credentials: 401 and no cookie.
+        if data.get("password") != PASSWORD:
+            self.send_json(401, {"error": "wrong password"})
+            return
+
+        # The token is the only thing protecting the session, so it must
+        # be unpredictable: 128 bits from a cryptographic generator
+        # (secrets), not from random.
         token = secrets.token_hex(16)
         with lock:
-            sessioni[token] = dati["user"]
+            sessions[token] = data["user"]
 
-        # Attributi del cookie richiesti dalla consegna:
-        #   Secure   -> il browser lo invia solo su HTTPS, mai in chiaro
-        #   HttpOnly -> non è leggibile da JavaScript: uno script
-        #               iniettato nella pagina (XSS) non può rubarlo
-        #   Path=/   -> viene inviato per tutti i percorsi, quindi anche /me
+        # Cookie attributes required by the assignment:
+        #   Secure   -> the browser sends it only over HTTPS, never in clear
+        #   HttpOnly -> it cannot be read by JavaScript: a script
+        #               injected into the page (XSS) cannot steal it
+        #   Path=/   -> it is sent for every path, so for /me as well
         cookie = "session=" + token + "; Secure; HttpOnly; Path=/"
-        self.send_json(200, {"user": dati["user"]}, cookie)
+        self.send_json(200, {"user": data["user"]}, cookie)
 
 
 # =====================================================================
-# PORTA 8444 — mTLS
+# PORT 8444 — mTLS
 # =====================================================================
-class HandlerMTLS(BaseHTTPRequestHandler):
+class MTLSHandler(BaseHTTPRequestHandler):
 
-    def send_text(self, status, testo):
-        corpo = testo.encode()
+    def send_text(self, status, text):
+        body = text.encode()
         self.send_response(status)
         self.send_header("Content-Type", "text/plain")
-        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(corpo)
+        self.wfile.write(body)
 
     def do_GET(self):
         if self.path == "/whoami":
-            # Se l'esecuzione arriva qui l'handshake è riuscito, quindi
-            # il client ha presentato un certificato firmato dalla CA del
-            # corso e ha dimostrato di possederne la chiave privata.
-            # L'identità si legge dal certificato già verificato: nel
-            # subject si cerca il Common Name.
+            # If execution gets here the handshake succeeded, so the
+            # client presented a certificate signed by the course CA and
+            # proved that it holds its private key. The identity is read
+            # from the already verified certificate: the Common Name is
+            # looked up in the subject.
             cert = self.connection.getpeercert()
             cn = ""
-            for gruppo in cert["subject"]:
-                for nome, valore in gruppo:
-                    if nome == "commonName":
-                        cn = valore
+            for group in cert["subject"]:
+                for name, value in group:
+                    if name == "commonName":
+                        cn = value
             self.send_text(200, cn)
 
         elif self.path == "/":
             self.send_text(200, "ok")
 
         else:
-            self.send_text(404, "non trovato")
+            self.send_text(404, "not found")
 
 
 # =====================================================================
-# AVVIO DEI DUE SERVER
+# STARTING THE TWO SERVERS
 # =====================================================================
 
-# --- 8443: autenticazione del solo server ---
-server_login = ThreadingHTTPServer(("0.0.0.0", 8443), HandlerLogin)
+# --- 8443: authentication of the server only ---
+login_server = ThreadingHTTPServer(("0.0.0.0", 8443), LoginHandler)
 
-# Il contesto TLS presenta server.crt e ne usa la chiave privata. Il
-# certificato contiene server.netsec.lab tra i SAN: è il nome che il
-# checker invia come SNI e che verifica.
-contesto_login = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-contesto_login.load_cert_chain("server.crt", "server.key")
+# The TLS context presents server.crt and uses its private key. The
+# certificate has server.netsec.lab among its SANs: it is the name the
+# checker sends as SNI and verifies.
+login_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+login_context.load_cert_chain("server.crt", "server.key")
 
-# Il socket in ascolto viene avvolto in TLS: l'handshake avviene alla
-# connessione, e tutto ciò che gli handler leggono e scrivono è cifrato.
-server_login.socket = contesto_login.wrap_socket(server_login.socket, server_side=True)
+# The listening socket is wrapped in TLS: the handshake happens on
+# connection, and everything the handlers read and write is encrypted.
+login_server.socket = login_context.wrap_socket(login_server.socket, server_side=True)
 
-# --- 8444: stesso certificato server, più la verifica del client ---
-server_mtls = ThreadingHTTPServer(("0.0.0.0", 8444), HandlerMTLS)
+# --- 8444: same server certificate, plus client verification ---
+mtls_server = ThreadingHTTPServer(("0.0.0.0", 8444), MTLSHandler)
 
-contesto_mtls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-contesto_mtls.load_cert_chain("server.crt", "server.key")
-# CERT_REQUIRED: il server invia una CertificateRequest e interrompe
-# l'handshake se il client non presenta un certificato.
-contesto_mtls.verify_mode = ssl.CERT_REQUIRED
-# Unica radice di fiducia per i certificati client: la CA del corso.
-# Un certificato firmato da un'altra CA non supera la verifica.
-contesto_mtls.load_verify_locations("ca.crt")
+mtls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+mtls_context.load_cert_chain("server.crt", "server.key")
+# CERT_REQUIRED: the server sends a CertificateRequest and aborts the
+# handshake if the client does not present a certificate.
+mtls_context.verify_mode = ssl.CERT_REQUIRED
+# Only root of trust for client certificates: the course CA.
+# A certificate signed by another CA does not pass verification.
+mtls_context.load_verify_locations("ca.crt")
 
-server_mtls.socket = contesto_mtls.wrap_socket(server_mtls.socket, server_side=True)
+mtls_server.socket = mtls_context.wrap_socket(mtls_server.socket, server_side=True)
 
-# serve_forever() non ritorna: il primo server gira in un thread, il
-# secondo nel thread principale.
-threading.Thread(target=server_login.serve_forever, daemon=True).start()
+# serve_forever() does not return: the first server runs in a thread,
+# the second one in the main thread.
+threading.Thread(target=login_server.serve_forever, daemon=True).start()
 
-print("HTTPS in ascolto sulla porta 8443, mTLS sulla porta 8444")
-server_mtls.serve_forever()
+print("HTTPS listening on port 8443, mTLS on port 8444")
+mtls_server.serve_forever()

@@ -1,19 +1,19 @@
-# Catture e dati del corso (non vanno pubblicati)
+# Course captures and data (not to be published)
 *.pcap
 *.pcapng
 *.hex
 
-# Chiavi private e certificati (mai in un repo pubblico)
+# Private keys and certificates (never in a public repo)
 *.key
 *.crt
 *.pem
 *.auth
 
-# Report in PDF / allegati
+# PDF reports / attachments
 *.pdf
 expense-form.txt
 
-# Artefatti di crack
+# Cracking artifacts
 *.22000
 *.hash
 *.potfile

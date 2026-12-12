@@ -1,36 +1,37 @@
 #!/usr/bin/env python3
 # =============================================================================
-#  Lab 3 - Es. 2 (KRACK / riuso del nonce in WPA2-CCMP)
-#  Recupera la password di login della vittima SENZA conoscere la passphrase.
+#  Lab 3 - Ex. 2 (KRACK / nonce reuse in WPA2-CCMP)
+#  Recovers the victim's login password WITHOUT knowing the passphrase.
 #
-#  IDEA (attacco known-plaintext sullo XOR dei keystream):
-#  dopo il riuso del nonce due frame del client sono cifrati con lo STESSO
-#  keystream Z, quindi:
+#  IDEA (known-plaintext attack on the XOR of the keystreams):
+#  after the nonce reuse two frames from the client are encrypted with the
+#  SAME keystream Z, so:
 #        C1 = P1 XOR Z        C2 = P2 XOR Z
 #        C1 XOR C2 = P1 XOR P2   ->   P2 = (C1 XOR C2) XOR P1
-#  Di P1 conosciamo il contenuto: e' il corpo del frame #148, cioe' l'upload
-#  del modulo spese pubblico (expense-form.txt). Facendo lo XOR dei due corpi
-#  cifrati e del chiaro noto si ricostruisce P2, il frame #331 con il login.
+#  We know the content of P1: it is the body of frame #148, i.e. the upload
+#  of the public expense form (expense-form.txt). XORing the two encrypted
+#  bodies with the known plaintext rebuilds P2, frame #331 with the login.
 #
-#  I due corpi cifrati (c148.hex, c331.hex) sono stati esportati da Wireshark
-#  con il campo data.data dei due frame che riusano lo stesso PN; il modulo
-#  spese (expense-form.txt) e' negli allegati della consegna.
+#  The two encrypted bodies (c148.hex, c331.hex) were exported from Wireshark
+#  with the data.data field of the two frames that reuse the same PN; the
+#  expense form (expense-form.txt) is in the assignment's attachments.
 #
-#  Uso:  py krack_xor.py              (con c148.hex, c331.hex, expense-form.txt
-#                                       nella stessa cartella)
+#  Usage:  py krack_xor.py            (with c148.hex, c331.hex, expense-form.txt
+#                                       in the same folder)
 # =============================================================================
 
-# Corpi cifrati dei due frame; [:-8] toglie gli 8 byte del MIC CCMP finale,
-# che non fa parte del testo cifrato utile.
-c1   = bytes.fromhex(open('c148.hex').read().strip())[:-8]   # frame #148 (chiaro noto)
-c2   = bytes.fromhex(open('c331.hex').read().strip())[:-8]   # frame #331 (login da leggere)
-form = open('expense-form.txt', 'rb').read()                 # P1 noto = payload del #148
+# Encrypted bodies of the two frames; [:-8] strips the 8 bytes of the trailing
+# CCMP MIC, which is not part of the useful ciphertext.
+c1   = bytes.fromhex(open('c148.hex').read().strip())[:-8]   # frame #148 (known plaintext)
+c2   = bytes.fromhex(open('c331.hex').read().strip())[:-8]   # frame #331 (login to read)
+form = open('expense-form.txt', 'rb').read()                 # known P1 = payload of #148
 
-# Si saltano i primi 48 byte di entrambi i corpi: sono gli header LLC/SNAP (8),
-# IPv4 (20) e TCP (20), che qui non servono. Da li' in poi c'e' il payload
-# applicativo: nel #148 e' il modulo spese noto, nel #331 la richiesta di login.
-# zip() si ferma sul piu' corto, cioe' sulla lunghezza del chiaro noto.
+# The first 48 bytes of both bodies are skipped: they are the LLC/SNAP (8),
+# IPv4 (20) and TCP (20) headers, which are not needed here. From there on is
+# the application payload: in #148 it is the known expense form, in #331 the
+# login request.
+# zip() stops at the shortest, i.e. at the length of the known plaintext.
 rec = bytes(a ^ b ^ f for a, b, f in zip(c1[48:], c2[48:], form))
 
-# Nel testo ricostruito (la richiesta di login) c'e' user=...&password=netsec{...}
+# The rebuilt text (the login request) contains user=...&password=netsec{...}
 print(rec.decode('latin1'))

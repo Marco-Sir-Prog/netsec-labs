@@ -1,48 +1,48 @@
 #!/usr/bin/env python3
-# Network Security - Lab 4, Es. 1 (GATT log)
-# Ricostruisce il log del sensore ENV-MeetingRoom da una cattura BLE (link layer)
-# e stampa solo la flag.
+# Network Security - Lab 4, Ex. 1 (GATT log)
+# Rebuilds the log of the ENV-MeetingRoom sensor from a BLE capture (link layer)
+# and prints only the flag.
 #
-# Uso: py ricostruisci_log.py           (con capture-1.pcap nella stessa cartella)
+# Usage: py ricostruisci_log.py         (with capture-1.pcap in the same folder)
 
 import re
 
 from scapy.all import rdpcap
-from scapy.layers.bluetooth4LE import BTLE                                    # link layer: porta l'access address
-from scapy.layers.bluetooth import ATT_Handle_Value_Notification as Notifica  # ATT, opcode 0x1b
+from scapy.layers.bluetooth4LE import BTLE                                        # link layer: carries the access address
+from scapy.layers.bluetooth import ATT_Handle_Value_Notification as Notification  # ATT, opcode 0x1b
 
-# I due valori trovati in Wireshark
-ACCESS_ADDRESS = 0xDA0E3CB8  # CONNECT_IND verso ENV-MeetingRoom (frame 184): Link Layer Data > Access Address
-HANDLE_LOG = 0x0027          # Read By Type Response (frame 210): value handle della 6e400001-... (Log Data)
+# The two values found in Wireshark
+ACCESS_ADDRESS = 0xDA0E3CB8  # CONNECT_IND to ENV-MeetingRoom (frame 184): Link Layer Data > Access Address
+LOG_HANDLE = 0x0027          # Read By Type Response (frame 210): value handle of 6e400001-... (Log Data)
 
-# Dizionario seq -> testo. Un seq ripetuto finisce sulla stessa chiave:
-# i duplicati spariscono da soli, senza codice apposta.
-pezzi = {}
+# Dictionary seq -> text. A repeated seq lands on the same key:
+# duplicates disappear by themselves, with no dedicated code.
+chunks = {}
 
-for pkt in rdpcap("capture-1.pcap"):  # legge tutti i pacchetti della cattura
-    # 1) Solo la connessione con ENV-MeetingRoom: advertising (0x8e89bed6) e
-    #    connessione con ENV-Kitchen hanno access address diversi.
-    # 2) Solo le Handle Value Notification: scapy le riconosce da solo seguendo
-    #    gli strati BTLE_DATA -> L2CAP_Hdr -> ATT_Hdr.
-    if BTLE in pkt and pkt[BTLE].access_addr == ACCESS_ADDRESS and Notifica in pkt:
-        n = pkt[Notifica]
+for pkt in rdpcap("capture-1.pcap"):  # reads every packet in the capture
+    # 1) Only the connection with ENV-MeetingRoom: advertising (0x8e89bed6) and
+    #    the connection with ENV-Kitchen have different access addresses.
+    # 2) Only the Handle Value Notifications: scapy recognizes them by itself
+    #    by following the layers BTLE_DATA -> L2CAP_Hdr -> ATT_Hdr.
+    if BTLE in pkt and pkt[BTLE].access_addr == ACCESS_ADDRESS and Notification in pkt:
+        n = pkt[Notification]
 
-        # 3) Solo l'handle del Log Data: così scartiamo la temperatura (0x0023)
-        #    e la notifica di fine scarico (0x002a).
-        if n.gatt_handle == HANDLE_LOG:
-            v = bytes(n.value)                     # campo Value = seq (2 byte) | testo
+        # 3) Only the Log Data handle: this discards the temperature (0x0023)
+        #    and the end-of-dump notification (0x002a).
+        if n.gatt_handle == LOG_HANDLE:
+            v = bytes(n.value)                     # Value field = seq (2 bytes) | text
             seq = int.from_bytes(v[:2], "little")  # little-endian: 22 00 -> 0x0022 = 34
-            pezzi[seq] = v[2:]                     # il resto è un pezzo del log, in ASCII
+            chunks[seq] = v[2:]                    # the rest is a piece of the log, in ASCII
 
-# 4) Controllo: i seq devono andare da 0 al massimo senza buchi.
-#    Se ne manca qualcuno lo segnalo, perché la flag potrebbe essere incompleta.
-mancanti = [s for s in range(max(pezzi) + 1) if s not in pezzi]
-if mancanti:
-    print("Attenzione, seq mancanti:", mancanti)
+# 4) Check: the seqs must go from 0 to the maximum with no gaps.
+#    If any is missing I report it, because the flag could be incomplete.
+missing = [s for s in range(max(chunks) + 1) if s not in chunks]
+if missing:
+    print("Warning, missing seqs:", missing)
 
-# 5) Ricostruzione: ordino i seq e incollo i pezzi uno dopo l'altro.
-log = b"".join(pezzi[s] for s in sorted(pezzi)).decode()
+# 5) Reconstruction: I sort the seqs and join the pieces one after the other.
+log = b"".join(chunks[s] for s in sorted(chunks)).decode()
 
-# 6) Una flag ha la forma parola{...}: la cerco nel log e stampo solo quella.
+# 6) A flag has the form word{...}: I look for it in the log and print only that.
 flag = re.search(r"\w+\{[^}]*\}", log)
-print(flag.group() if flag else "Flag non trovata")
+print(flag.group() if flag else "Flag not found")

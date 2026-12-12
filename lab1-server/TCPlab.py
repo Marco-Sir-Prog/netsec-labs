@@ -1,124 +1,127 @@
 # =====================================================================
-#  TCPlab.py — server TCP sulla porta 9001
-#  Protocollo testuale a righe: PING / ECHO / SET / GET.
+#  TCPlab.py — TCP server on port 9001
+#  Line-based text protocol: PING / ECHO / SET / GET.
 #
-#  Avvio:  py TCPlab.py        Stop: chiudere il terminale
+#  Start:  py TCPlab.py        Stop: close the terminal
 #
-#  Il punto dell'esercizio è il FRAMING. TCP consegna un flusso di byte
-#  e non conserva i confini dei messaggi: una recv() può restituire mezzo
-#  comando, un comando intero o più comandi insieme, a seconda di come
-#  il mittente e la rete hanno segmentato i dati. Il confine tra i
-#  messaggi lo deve quindi definire il protocollo applicativo: qui è il
-#  carattere \n.
+#  The point of the exercise is FRAMING. TCP delivers a stream of bytes
+#  and does not preserve message boundaries: a recv() can return half a
+#  command, a whole command or several commands together, depending on
+#  how the sender and the network segmented the data. The boundary
+#  between messages must therefore be defined by the application
+#  protocol: here it is the \n character.
 # =====================================================================
 
 import socket
 import threading
 
-# Store chiave-valore. È un unico dizionario a livello di modulo, quindi
-# è condiviso da tutte le connessioni: un valore scritto da un client è
-# visibile agli altri, come chiede la consegna.
+# Key-value store. It is a single module-level dictionary, so it is
+# shared by all connections: a value written by one client is visible
+# to the others, as the assignment asks.
 store = {}
 
-# Ogni connessione è servita da un thread diverso: gli accessi allo
-# store vanno serializzati con un lock per evitare letture e scritture
-# concorrenti sulla stessa struttura.
+# Each connection is served by a different thread: accesses to the
+# store must be serialized with a lock to avoid concurrent reads and
+# writes on the same structure.
 lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------
-# Logica del protocollo: una riga in ingresso -> una riga di risposta.
-# È separata dalla rete: riceve e restituisce stringhe, senza \n.
+# Protocol logic: one input line -> one reply line.
+# It is separate from the network: it takes and returns strings,
+# without \n.
 # ---------------------------------------------------------------------
-def rispondi(comando):
-    # Il nome del comando è tutto ciò che precede il PRIMO spazio; il
-    # resto è l'argomento e può contenere a sua volta degli spazi.
-    nome, spazio, resto = comando.partition(" ")
+def respond(command):
+    # The command name is everything before the FIRST space; the rest
+    # is the argument and can itself contain spaces.
+    name, space, rest = command.partition(" ")
 
-    if nome == "PING":
+    if name == "PING":
         return "PONG"
 
-    # ECHO restituisce l'argomento così com'è, spazi compresi.
-    if nome == "ECHO":
-        return resto
+    # ECHO returns the argument as it is, spaces included.
+    if name == "ECHO":
+        return rest
 
-    # SET <chiave> <valore>: la chiave non contiene spazi, il valore è
-    # il resto della riga. Se manca uno dei due la richiesta è malformata.
-    if nome == "SET":
-        chiave, spazio, valore = resto.partition(" ")
-        if chiave == "" or valore == "":
+    # SET <key> <value>: the key contains no spaces, the value is the
+    # rest of the line. If either is missing the request is malformed.
+    if name == "SET":
+        key, space, value = rest.partition(" ")
+        if key == "" or value == "":
             return "ERR"
         with lock:
-            store[chiave] = valore      # un nuovo SET sovrascrive
+            store[key] = value      # a new SET overwrites
         return "OK"
 
-    # GET <chiave>: il valore, oppure NOT_FOUND se la chiave non esiste.
-    if nome == "GET":
-        chiave = resto
-        if chiave == "":
+    # GET <key>: the value, or NOT_FOUND if the key does not exist.
+    if name == "GET":
+        key = rest
+        if key == "":
             return "ERR"
         with lock:
-            return store.get(chiave, "NOT_FOUND")
+            return store.get(key, "NOT_FOUND")
 
-    # Comando sconosciuto. I comandi sono maiuscoli: "ping" finisce qui.
+    # Unknown command. Commands are uppercase: "ping" ends up here.
     return "ERR"
 
 
 # ---------------------------------------------------------------------
-# Gestione di una connessione, dall'accept alla chiusura del client.
+# Handling of one connection, from accept to the client closing it.
 # ---------------------------------------------------------------------
-def gestisci_client(conn):
-    # Byte ricevuti ma non ancora consumati. È questo buffer a
-    # ricostruire i confini dei messaggi che TCP non conserva.
+def handle_client(conn):
+    # Bytes received but not yet consumed. It is this buffer that
+    # rebuilds the message boundaries TCP does not preserve.
     buffer = b""
 
     while True:
-        dati = conn.recv(1024)
+        data = conn.recv(1024)
 
-        # recv() che restituisce zero byte = il client ha chiuso la
-        # connessione (FIN).
-        if dati == b"":
+        # recv() returning zero bytes = the client closed the
+        # connection (FIN).
+        if data == b"":
             break
 
-        buffer = buffer + dati
+        buffer = buffer + data
 
-        # Finché il buffer contiene un \n c'è almeno un comando completo.
-        # Si stacca la prima riga e si risponde; ciò che resta dopo
-        # l'ultimo \n è un comando incompleto e aspetta la recv() seguente.
-        # Lo stesso ciclo copre entrambi i casi della consegna:
-        #   - più comandi nello stesso segmento  -> più giri del while
-        #   - un comando spezzato su più segmenti -> nessun giro finché
-        #     non arriva il suo \n
-        # Le risposte escono nell'ordine dei comandi, una per comando.
+        # As long as the buffer contains a \n there is at least one
+        # complete command. The first line is split off and answered;
+        # what is left after the last \n is an incomplete command and
+        # waits for the next recv().
+        # The same loop covers both cases in the assignment:
+        #   - several commands in the same segment -> several passes of
+        #     the while
+        #   - one command split over several segments -> no pass until
+        #     its \n arrives
+        # Replies go out in the order of the commands, one per command.
         while b"\n" in buffer:
-            riga, buffer = buffer.split(b"\n", 1)
-            comando = riga.decode()
-            risposta = rispondi(comando)
+            line, buffer = buffer.split(b"\n", 1)
+            command = line.decode()
+            reply = respond(command)
 
-            # sendall() ripete la send finché tutti i byte sono stati
-            # accettati dal kernel: una send() singola può inviarne meno.
-            conn.sendall((risposta + "\n").encode())
+            # sendall() repeats the send until all the bytes have been
+            # accepted by the kernel: a single send() can send fewer.
+            conn.sendall((reply + "\n").encode())
 
     conn.close()
 
 
 # ---------------------------------------------------------------------
-# Avvio: socket in ascolto e un thread per ogni connessione accettata.
+# Startup: listening socket and one thread per accepted connection.
 # ---------------------------------------------------------------------
 server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
 
-# 0.0.0.0 = tutte le interfacce, compresa quella della VPN da cui si
-# collega il checker.
+# 0.0.0.0 = all interfaces, including the VPN one the checker connects
+# from.
 server.bind(("0.0.0.0", 9001))
 server.listen()
-print("Server in ascolto sulla porta 9001")
+print("Server listening on port 9001")
 
 while True:
-    conn, indirizzo = server.accept()
-    print("Nuovo client:", indirizzo)
+    conn, addr = server.accept()
+    print("New client:", addr)
 
-    # Un thread per client: una connessione lenta o inattiva non blocca
-    # l'accept() delle altre. daemon=True fa terminare i thread insieme
-    # al processo principale.
-    t = threading.Thread(target=gestisci_client, args=(conn,), daemon=True)
+    # One thread per client: a slow or idle connection does not block
+    # the accept() of the others. daemon=True makes the threads end
+    # together with the main process.
+    t = threading.Thread(target=handle_client, args=(conn,), daemon=True)
     t.start()

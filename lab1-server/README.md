@@ -1,89 +1,93 @@
-# Lab 1 – Server (TCP, HTTP, HTTPS/mTLS, HTTP/3, Onion)
+# Lab 1 – Servers (TCP, HTTP, HTTPS/mTLS, HTTP/3, Onion)
 
-Questo laboratorio è di costruzione, non di attacco: cinque server in Python, scritti con
-la libreria standard ovunque basti, per vedere da vicino come questi protocolli si
-comportano "sul filo". Un checker del corso si collega all'indirizzo VPN, verifica il
-comportamento di ogni server e, se è corretto, rilascia la flag.
+This lab is about building, not attacking: five servers in Python, written with
+the standard library wherever it suffices, to see up close how these protocols
+behave "on the wire". A course checker connects to the VPN address, verifies the
+behavior of each server and, if it is correct, releases the flag.
 
-| Server | File | Porta | Dipendenze |
-|--------|------|-------|------------|
-| TCP a righe | `TCPlab.py` | 9001/tcp | – |
+| Server | File | Port | Dependencies |
+|--------|------|------|--------------|
+| Line-based TCP | `TCPlab.py` | 9001/tcp | – |
 | HTTP, mini API | `HTTPlab.py` | 8080/tcp | – |
-| HTTPS + mTLS | `HTTPSlab.py` | 8443 e 8444/tcp | certificato da `Genera_certificato.py` (`cryptography`) |
-| HTTP/3 | `HTTP3lab.py` | 4433/udp e 4433/tcp | `aioquic` |
+| HTTPS + mTLS | `HTTPSlab.py` | 8443 and 8444/tcp | certificate from `Genera_certificato.py` (`cryptography`) |
+| HTTP/3 | `HTTP3lab.py` | 4433/udp and 4433/tcp | `aioquic` |
 | Onion | `OnionLab.py` | 8090/tcp | Tor |
 
 ## TCP (`TCPlab.py`)
 
-TCP trasporta un flusso di byte, non messaggi distinti. Il server accoda a un buffer ciò
-che restituisce `recv` e, finché il buffer contiene un `\n`, ne stacca la prima riga e
-risponde: così più comandi in un unico segmento e un comando spezzato su due vengono
-gestiti allo stesso modo. Lo store chiave–valore è un dizionario condiviso da tutte le
-connessioni, protetto da un lock perché ogni client gira in un proprio thread.
+TCP carries a stream of bytes, not distinct messages. The server appends what
+`recv` returns to a buffer and, as long as the buffer contains a `\n`, it splits
+off the first line and replies: this way several commands in a single segment
+and one command split over two are handled the same way. The key-value store is
+a dictionary shared by all connections, protected by a lock because each client
+runs in its own thread.
 
 **Flag:** `netsec{0n3_l1n3_4t_4_t1m3_7a0aeb30}`
 
 ## HTTP (`HTTPlab.py`)
 
-Costruito su `http.server`, che fa già il parsing delle richieste e avvia un thread per
-client: il codice decide solo cosa rispondere. `/echo` restituisce in JSON il parametro
-`msg` decodificato. `/notes` è una piccola risorsa REST in cui la lezione sta nei codici
-di stato: 201 alla creazione, 204 alla cancellazione, 404 per una nota assente o un id
-non numerico, 405 per un metodo non supportato, 415 per un content type sbagliato, 400
-per un JSON malformato.
+Built on `http.server`, which already parses the requests and starts one thread
+per client: the code only decides what to reply. `/echo` returns the decoded
+`msg` parameter as JSON. `/notes` is a small REST resource where the lesson is in
+the status codes: 201 on creation, 204 on deletion, 404 for a missing note or a
+non-numeric id, 405 for an unsupported method, 415 for a wrong content type, 400
+for malformed JSON.
 
 **Flag:** `netsec{1m_4_t34p0t_418_e41d70f9}`
 
-## HTTPS e mTLS (`HTTPSlab.py`)
+## HTTPS and mTLS (`HTTPSlab.py`)
 
-Il socket in ascolto di `http.server` viene avvolto da un `SSLContext`. Il certificato
-self-signed contiene `server.netsec.lab` tra i SAN, il nome che il checker invia come SNI.
-Un login corretto salva un token casuale e lo restituisce in un cookie `Secure` e
-`HttpOnly`; `/me` cerca quel token. La porta 8444 usa un secondo contesto che richiede un
-certificato client firmato dalla CA del corso: gli altri client falliscono già
-nell'handshake, prima di qualunque richiesta HTTP. `/whoami` restituisce il CN del
-certificato client.
+The listening socket of `http.server` is wrapped by an `SSLContext`. The
+self-signed certificate contains `server.netsec.lab` among the SANs, the name
+the checker sends as SNI. A correct login saves a random token and returns it in
+a `Secure`, `HttpOnly` cookie; `/me` looks for that token. Port 8444 uses a
+second context that requires a client certificate signed by the course CA: the
+other clients fail already in the handshake, before any HTTP request. `/whoami`
+returns the CN of the client certificate.
 
 **Flag:** `netsec{mTLS_wh0_4r3_y0u_ee0e24ab}`
 
 ## HTTP/3 (`HTTP3lab.py`)
 
-QUIC è fornito da `aioquic`. Una sola funzione risponde a tutti i percorsi ed è usata da
-entrambi i front end: HTTPS su TCP, che annuncia `Alt-Svc: h3=":4433"`, e HTTP/3 su UDP.
-Per `/hash` il gestore QUIC tiene un buffer per ogni stream id e calcola lo SHA-256 quando
-lo stream termina: è ciò che tiene separate le richieste parallele sulla stessa
-connessione.
+QUIC is provided by `aioquic`. A single function answers all paths and is used
+by both front ends: HTTPS over TCP, which announces `Alt-Svc: h3=":4433"`, and
+HTTP/3 over UDP. For `/hash` the QUIC handler keeps a buffer for each stream id
+and computes the SHA-256 when the stream ends: that is what keeps the parallel
+requests on the same connection separate.
 
 **Flag:** `netsec{UDP_bu7_w1th_f33l1ng5_25b2e623}`
 
 ## Onion (`OnionLab.py`)
 
-Tor inoltra il servizio onion v3 a un unico server HTTP sulla porta 8090. L'indirizzo
-onion e l'indirizzo VPN arrivano allo stesso processo, quindi il token inviato a `/claim`
-via Tor è lo stesso che si rilegge dalla VPN: lo stato è condiviso senza altro. Il servizio
-e l'autorizzazione client si configurano in Tor, nel `torrc`:
+Tor forwards the v3 onion service to a single HTTP server on port 8090. The onion
+address and the VPN address reach the same process, so the token sent to `/claim`
+via Tor is the same one read back from the VPN: the state is shared with nothing
+else. The service and the client authorization are configured in Tor, in the
+`torrc`:
 
 ```
-HiddenServiceDir <cartella-del-servizio>
+HiddenServiceDir <service-folder>
 HiddenServicePort 80 127.0.0.1:8090
 ```
 
-La chiave pubblica del corso (`netsec.auth`, dagli allegati) va copiata in
-`<cartella-del-servizio>/authorized_clients/`: da quel momento un client senza la chiave
-viene rifiutato. L'indirizzo `.onion` si legge nel file `hostname` della stessa cartella.
+The course public key (`netsec.auth`, from the attachments) must be copied into
+`<service-folder>/authorized_clients/`: from that moment a client without the
+key is rejected. The `.onion` address is read in the `hostname` file of the same
+folder.
 
 **Flag:** `netsec{h1dd3n_bu7_n0t_f0rg0tt3n_39f03851}`
 
-## Come avviarli
+## How to start them
 
-Su Windows: `py <file>.py`. I certificati **non** sono nel repo (le chiavi private non si
-pubblicano); si rigenerano con
+On Windows: `py <file>.py`. The certificates are **not** in the repo (private
+keys are not published); they are regenerated with
 
 ```
 py -m pip install cryptography
 py Genera_certificato.py
 ```
 
-che crea `server.key` e `server.crt` per `server.netsec.lab`, usati da `HTTPSlab.py` e
-`HTTP3lab.py`. Per il solo mTLS serve anche `ca.crt`, la CA del corso dagli allegati della
-consegna. Per HTTP/3 va aperta nel firewall la porta 4433/udp.
+which creates `server.key` and `server.crt` for `server.netsec.lab`, used by
+`HTTPSlab.py` and `HTTP3lab.py`. For mTLS alone you also need `ca.crt`, the
+course CA from the assignment's attachments. For HTTP/3 you must open port
+4433/udp in the firewall.

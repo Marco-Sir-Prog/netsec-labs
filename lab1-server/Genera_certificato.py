@@ -1,19 +1,20 @@
 # =====================================================================
-#  Genera_certificato.py — crea server.key e server.crt (self-signed)
+#  Genera_certificato.py — creates server.key and server.crt (self-signed)
 #
-#  Si esegue una volta, prima di avviare HTTPSlab.py o HTTP3lab.py:
+#  Run once, before starting HTTPSlab.py or HTTP3lab.py:
 #      py -m pip install cryptography
 #      py Genera_certificato.py
 #
-#  Un certificato X.509 lega una chiave pubblica a un nome, per un
-#  periodo di validità, con la firma di chi lo emette. "Self-signed"
-#  significa che soggetto ed emittente coincidono e che la firma è fatta
-#  con la chiave privata dello stesso certificato: nessuna CA garantisce
-#  per lui, quindi un client lo accetta solo se lo conosce già.
+#  An X.509 certificate binds a public key to a name, for a validity
+#  period, with the signature of whoever issues it. "Self-signed" means
+#  that subject and issuer are the same and that the signature is made
+#  with the private key of the certificate itself: no CA vouches for
+#  it, so a client accepts it only if it already knows it.
 #
-#  Il nome verificato dai client è quello nei Subject Alternative Name,
-#  non il Common Name. Il checker si collega all'IP della VPN ma chiede
-#  server.netsec.lab (SNI) e controlla che quel nome sia tra i SAN.
+#  The name verified by clients is the one in the Subject Alternative
+#  Name, not the Common Name. The checker connects to the VPN IP but
+#  asks for server.netsec.lab (SNI) and checks that this name is among
+#  the SANs.
 # =====================================================================
 
 import datetime
@@ -22,43 +23,43 @@ from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-NOME = "server.netsec.lab"
+NAME = "server.netsec.lab"
 
-# Coppia di chiavi RSA a 2048 bit.
-chiave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+# 2048-bit RSA key pair.
+key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
-# Soggetto ed emittente sono lo stesso nome: è ciò che rende il
-# certificato self-signed.
-nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, NOME)])
+# Subject and issuer are the same name: this is what makes the
+# certificate self-signed.
+name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, NAME)])
 
-adesso = datetime.datetime.now(datetime.timezone.utc)
+now = datetime.datetime.now(datetime.timezone.utc)
 
-certificato = (
+cert = (
     x509.CertificateBuilder()
-    .subject_name(nome)
-    .issuer_name(nome)
-    .public_key(chiave.public_key())
+    .subject_name(name)
+    .issuer_name(name)
+    .public_key(key.public_key())
     .serial_number(x509.random_serial_number())
-    # La consegna chiede un certificato "currently valid". L'inizio è
-    # anticipato di un giorno per tollerare orologi non allineati.
-    .not_valid_before(adesso - datetime.timedelta(days=1))
-    .not_valid_after(adesso + datetime.timedelta(days=365))
-    # Requisito dell'esercizio: server.netsec.lab tra i nomi DNS del SAN.
-    .add_extension(x509.SubjectAlternativeName([x509.DNSName(NOME)]), critical=False)
-    .sign(chiave, hashes.SHA256())
+    # The assignment asks for a "currently valid" certificate. The start
+    # is moved back by one day to tolerate clocks that are out of sync.
+    .not_valid_before(now - datetime.timedelta(days=1))
+    .not_valid_after(now + datetime.timedelta(days=365))
+    # Exercise requirement: server.netsec.lab among the SAN DNS names.
+    .add_extension(x509.SubjectAlternativeName([x509.DNSName(NAME)]), critical=False)
+    .sign(key, hashes.SHA256())
 )
 
-# Chiave privata in PEM, non cifrata: il server deve poterla leggere
-# all'avvio senza password. Proprio per questo non va mai pubblicata
-# (il .gitignore del repository la esclude).
+# Private key in PEM, unencrypted: the server must be able to read it
+# at startup without a password. For this very reason it must never be
+# published (the repository's .gitignore excludes it).
 with open("server.key", "wb") as f:
-    f.write(chiave.private_bytes(
+    f.write(key.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption(),
     ))
 
 with open("server.crt", "wb") as f:
-    f.write(certificato.public_bytes(serialization.Encoding.PEM))
+    f.write(cert.public_bytes(serialization.Encoding.PEM))
 
-print("Creati server.key e server.crt per", NOME)
+print("Created server.key and server.crt for", NAME)
