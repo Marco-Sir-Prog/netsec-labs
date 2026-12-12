@@ -1,0 +1,24 @@
+# Catture e dati del corso (non vanno pubblicati)
+*.pcap
+*.pcapng
+*.hex
+
+# Chiavi private e certificati (mai in un repo pubblico)
+*.key
+*.crt
+*.pem
+*.auth
+
+# Report in PDF / allegati
+*.pdf
+expense-form.txt
+
+# Artefatti di crack
+*.22000
+*.hash
+*.potfile
+hashcat-*/
+
+# Python
+__pycache__/
+*.pyc
