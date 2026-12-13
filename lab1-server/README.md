@@ -70,7 +70,7 @@ HiddenServiceDir <service-folder>
 HiddenServicePort 80 127.0.0.1:8090
 ```
 
-The course public key (`netsec.auth`, from the attachments) must be copied into
+The course public key (`netsec.auth`, from the attachments, included here) must be copied into
 `<service-folder>/authorized_clients/`: from that moment a client without the
 key is rejected. The `.onion` address is read in the `hostname` file of the same
 folder.
@@ -88,6 +88,8 @@ py Genera_certificato.py
 ```
 
 which creates `server.key` and `server.crt` for `server.netsec.lab`, used by
-`HTTPSlab.py` and `HTTP3lab.py`. For mTLS alone you also need `ca.crt`, the
-course CA from the assignment's attachments. For HTTP/3 you must open port
+`HTTPSlab.py` and `HTTP3lab.py`. The `server.crt` in this folder is the
+certificate used for the lab; its private key is not published, so running the
+script replaces it with a new pair. mTLS also uses `ca.crt`, the course CA from
+the assignment's attachments, included here. For HTTP/3 you must open port
 4433/udp in the firewall.

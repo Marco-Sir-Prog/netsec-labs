@@ -1,7 +1,7 @@
 # Lab 4 – Bluetooth Low Energy
 
 Two exercises on BLE link-layer captures. Both scripts use `scapy`
-(`pip install scapy`); each `capture-1.pcap` goes in the folder of its exercise.
+(`pip install scapy`); each exercise's `capture-1.pcap` is in its own folder.
 
 ## Ex. 1 – Reconstructing a fragmented log (`es1-gatt-log/`)
 

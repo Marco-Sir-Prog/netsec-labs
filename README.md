@@ -49,8 +49,9 @@ connects to the VPN address and verifies its behavior.
   **hashcat** for Lab 3-es1.
 
 ## What is NOT in the repo
-For size and security reasons the following are not included: the `.pcap`
-captures, the report, the certificates and the **private keys** (`server.key`),
-the hashcat binary. The certificates are regenerated with
-`lab1-server/Genera_certificato.py`; the other files are the ones handed out
-with the assignments.
+The **private keys** (`server.key`) are never published, and the report and the
+hashcat binary are left out too. The captures, the certificates (`ca.crt`,
+`server.crt`), the course key `netsec.auth` and the other files handed out with
+the assignments are included next to the exercise that uses them. To run the
+Lab 1 TLS servers, regenerate `server.key` and `server.crt` with
+`lab1-server/Genera_certificato.py`.

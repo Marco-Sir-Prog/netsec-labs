@@ -30,7 +30,7 @@ nothing.
 **Tools and commands used.**
 
 ```
-hcxpcapngtool capture-1.pcap -o acme.22000
+hcxpcapngtool es1-capture-1.pcap -o acme.22000
 hashcat.exe -m 22000 -a 3 acme.22000 Acme?d?d?d?d?d?d
 ```
 

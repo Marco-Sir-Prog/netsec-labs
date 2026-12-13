@@ -1,17 +1,10 @@
-# Course captures and data (not to be published)
-*.pcap
-*.pcapng
-*.hex
-
-# Private keys and certificates (never in a public repo)
+# Private keys (never in a public repo). The certificates (*.crt) and the
+# course key netsec.auth are public and are included.
 *.key
-*.crt
 *.pem
-*.auth
 
-# PDF reports / attachments
+# PDF reports
 *.pdf
-expense-form.txt
 
 # Cracking artifacts
 *.22000

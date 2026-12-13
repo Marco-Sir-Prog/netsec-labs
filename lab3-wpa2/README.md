@@ -10,6 +10,9 @@ Two exercises on 802.11 captures of `Acme-WiFi` (WPA2-Personal, channel 6).
   without the passphrase. Code: `krack_xor.py`. Flag:
   `netsec{ea5b7700e9fe31f78d52e11d46f88a21}`.
 
-`krack_xor.py` requires `c148.hex`, `c331.hex` and `expense-form.txt` (exported
-from Wireshark / the assignment's attachments) in the same folder — see
-`es2-krack.md`.
+The captures are `es1-capture-1.pcap` and `es2-capture-1.pcap` (both handed out
+as `capture-1.pcap`).
+
+`krack_xor.py` reads `c148.hex`, `c331.hex` (the two frame bodies exported from
+Wireshark) and `expense-form.txt` (from the assignment's attachments), all in
+this folder — see `es2-krack.md`.
